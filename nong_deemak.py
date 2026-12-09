@@ -36,10 +36,10 @@ from deemak_pro import enrich_report_v4, read_code_context, export_executive_cer
 from deemak_ui import DASHBOARD_HTML_V4
 from deemak_device import (
     pair_wireless_device, connect_wireless_device, disconnect_wireless_device,
-    list_connected_devices, audit_remote_device, remediate_remote_device, inspect_device_system, reboot_device_mode
+    list_connected_devices, audit_remote_device, remediate_remote_device, inspect_device_system, reboot_device_mode, list_fastboot_devices, inspect_fastboot_device, execute_fastboot_action, execute_adb_unlock_tools
 )
 
-VERSION = "4.5.0"
+VERSION = "4.6.0"
 APP_NAME = "น้องDeemak"
 APP_EN_NAME = "NongDeemak"
 CONFIG_DIR = Path.home() / ".nong_deemak"
@@ -2591,6 +2591,14 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(raw)
         elif parsed.path == "/api/device/list":
             self._send_json(list_connected_devices())
+        elif parsed.path == "/api/device/fastboot":
+            self._send_json(list_fastboot_devices())
+        elif parsed.path == "/api/device/fastboot-info":
+            serial = qs.get("serial", [""])[0]
+            try:
+                self._send_json(inspect_fastboot_device(serial))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
         elif parsed.path == "/api/device/system":
             serial = qs.get("serial", [""])[0]
             try:
@@ -2664,6 +2672,10 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(connect_wireless_device(body.get("ip_port", "")))
             elif parsed.path == "/api/device/disconnect":
                 self._send_json(disconnect_wireless_device(body.get("serial", "")))
+            elif parsed.path == "/api/device/unlock-tool":
+                self._send_json(execute_adb_unlock_tools(body.get("serial", ""), body.get("action", ""), body.get("target", "")))
+            elif parsed.path == "/api/device/fastboot-action":
+                self._send_json(execute_fastboot_action(body.get("serial", ""), body.get("action", "")))
             elif parsed.path == "/api/device/reboot":
                 self._send_json(reboot_device_mode(body.get("serial", ""), body.get("mode", "normal")))
             elif parsed.path == "/api/device/remediate":

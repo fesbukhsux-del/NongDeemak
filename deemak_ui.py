@@ -424,6 +424,28 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
       </div>
       <div id="devSystemBox" style="margin-top:10px;"></div>
 
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-soft);">
+        <strong style="font-size:13px;color:var(--accent);">🔓 ศูนย์ปลดล็อค & โหมดช่าง (ADB + USB OTG Fastboot)</strong>
+        <div class="notice">ยิงคำสั่งเปิดหน้าตั้งค่าลบบัญชี/รีเซ็ตเครื่องบนเครื่องเป้าหมาย หรือต่อสาย USB-C OTG เพื่อปลดล็อค Bootloader / ล้างเครื่องผ่าน Fastboot</div>
+        <div class="row" style="margin-top:8px;">
+          <button class="secondary" onclick="runUnlockTool('open_accounts')">📧 เปิดหน้าลบบัญชี Google/เมล</button>
+          <button class="secondary" onclick="runUnlockTool('open_security')">🔐 เปิดหน้าตั้งค่ารหัส/Admin</button>
+          <button class="secondary" onclick="runUnlockTool('open_factory_reset')">🧹 เปิดหน้าล้างเครื่อง (Reset)</button>
+          <button onclick="scanFastbootOtg()">🔌 ค้นหาเครื่องโหมด Fastboot (OTG)</button>
+        </div>
+        <div id="fastbootBox" style="margin-top:10px;"></div>
+
+        <details style="margin-top:10px;background:rgba(0,0,0,0.22);padding:10px;border-radius:10px;border:1px solid var(--border-soft);">
+          <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--accent-2);">📖 คู่มือเข้าโหมดช่าง & ล้างเครื่องฮาร์ดแวร์แยกตามยี่ห้อ (Samsung / Xiaomi / Oppo / Vivo)</summary>
+          <div class="notice" style="margin-top:8px;color:var(--text);">
+            • <b>Samsung (Download / Recovery):</b> ปิดเครื่องสนิท &gt; เสียบสาย USB &gt; กด <b>เพิ่มเสียง + ลดเสียง</b> ค้างเพื่อเข้า Download Mode (Odin) หรือกด <b>เพิ่มเสียง + พาวเวอร์</b> ค้างเพื่อเข้า Recovery Mode (Wipe Data)<br>
+            • <b>Xiaomi / Redmi / POCO (Fastboot):</b> ปิดเครื่องสนิท &gt; กด <b>ลดเสียง + พาวเวอร์</b> ค้างจนขึ้นรูปกระต่าย Fastboot แล้วใช้สาย OTG กดปุ่ม <b>ปลดล็อค Bootloader</b> ด้านบนได้ทันที<br>
+            • <b>Oppo / Realme / Vivo (Recovery / BROM):</b> ปิดเครื่องสนิท &gt; กด <b>ลดเสียง + พาวเวอร์</b> ค้างเพื่อเข้า Recovery &gt; เลือก English &gt; Wipe Data (Format Data)<br>
+            • <b>หมายเหตุเรื่อง FRP / รายเดือน:</b> หากติดรหัสผ่านหน้าจอและสั่ง Wipe Data ผ่าน Recovery เครื่องจะถามบัญชี Google เดิมที่เคยผูกไว้ (FRP) ต้องล็อกอินบัญชีเดิมของเจ้าของเครื่อง ส่วนเครื่องติดสัญญาผ่อนรายเดือนต้องปลดล็อคผ่านระบบผู้ให้บริการเท่านั้น
+          </div>
+        </details>
+      </div>
+
       <div id="devThreatsBox" style="margin-top:14px;"></div>
     </div>
   </div>
@@ -854,6 +876,62 @@ async function rebootMode(mode) {
   const res = await fetch('/api/device/reboot', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ serial: activeDeviceSerial, mode })
+  });
+  const d = await res.json();
+  showToast(d.error ? '❌ ' + d.error : d.message);
+}
+
+async function runUnlockTool(action, target = "") {
+  if (!activeDeviceSerial) { showToast('กรุณาเชื่อมต่อเครื่องเป้าหมายผ่าน ADB ก่อน'); return; }
+  const res = await fetch('/api/device/unlock-tool', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ serial: activeDeviceSerial, action, target })
+  });
+  const d = await res.json();
+  showToast(d.error ? '❌ ' + d.error : (d.ok ? '✅ ' + d.message : '⚠️ ' + d.message));
+  if (action === 'remove_admin' && d.ok) inspectSystemLock();
+}
+
+async function scanFastbootOtg() {
+  const box = document.getElementById('fastbootBox');
+  box.innerHTML = '<div class="notice">⏳ กำลังค้นหาอุปกรณ์ในโหมด Fastboot ผ่านสาย OTG...</div>';
+  const res = await fetch('/api/device/fastboot');
+  const d = await res.json();
+  if (!d.fastboot_ready) { box.innerHTML = `<div class="finding CRITICAL">${d.error}</div>`; return; }
+  if (!d.devices || !d.devices.length) {
+    box.innerHTML = '<div class="notice">ไม่พบเครื่องในโหมด Fastboot (เสียบสาย USB-C OTG และกดปุ่ม ลดเสียง+พาวเวอร์ บนเครื่องเป้าหมายค้างไว้แล้วกดค้นหาใหม่)</div>';
+    return;
+  }
+  box.innerHTML = d.devices.map(dev => `
+    <div class="finding">
+      <div class="row" style="justify-content:space-between;">
+        <div><strong>🔌 Fastboot Device:</strong> <code>${dev.serial}</code> (${dev.mode})</div>
+        <div class="row">
+          <button class="secondary" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="readFastbootVars('${dev.serial}')">📋 อ่านค่า FRP/Lock</button>
+          <button style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="doFastbootAction('${dev.serial}','oem_unlock')">🔓 ปลดล็อค Bootloader</button>
+          <button class="danger" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="doFastbootAction('${dev.serial}','wipe_data')">🗑️ ล้างเครื่อง (Wipe)</button>
+          <button class="secondary" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="doFastbootAction('${dev.serial}','reboot_system')">🔄 รีบูต</button>
+        </div>
+      </div>
+      <div id="fbVars-${dev.serial}" class="notice" style="margin-top:6px;"></div>
+    </div>
+  `).join('');
+}
+
+async function readFastbootVars(serial) {
+  const el = document.getElementById('fbVars-' + serial);
+  el.textContent = '⏳ กำลังอ่านค่า Bootloader และพาร์ติชัน FRP...';
+  const res = await fetch('/api/device/fastboot-info?serial=' + encodeURIComponent(serial));
+  const d = await res.json();
+  if (d.error) { el.textContent = '❌ ' + d.error; return; }
+  el.innerHTML = `Product: <b>${d.product}</b> | Unlocked: <b>${d.unlocked}</b> | Secure: <b>${d.secure}</b> | FRP: <b>${d.frp_partition}</b>`;
+}
+
+async function doFastbootAction(serial, action) {
+  if (!confirm(`ยืนยันส่งคำสั่ง Fastboot (${action}) ไปยัง ${serial}?`)) return;
+  const res = await fetch('/api/device/fastboot-action', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ serial, action })
   });
   const d = await res.json();
   showToast(d.error ? '❌ ' + d.error : d.message);

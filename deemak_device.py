@@ -344,3 +344,107 @@ def reboot_device_mode(serial: str, mode: str) -> Dict[str, Any]:
     extra_args, msg = allowed_modes[mode]
     rc, out = _run_adb(["-s", serial, "reboot"] + extra_args, timeout=10)
     return {"ok": rc == 0, "message": msg if rc == 0 else f"คำสั่งไม่สำเร็จ: {out}"}
+
+
+def _run_fastboot(args: List[str], timeout: int = 15) -> Tuple[int, str]:
+    fb_bin = shutil.which("fastboot")
+    if not fb_bin:
+        return 127, "ไม่พบคำสั่ง fastboot (ติดตั้งผ่าน: pkg install android-tools -y)"
+    try:
+        proc = subprocess.run(
+            [fb_bin] + args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            errors="replace",
+        )
+        out = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+        return proc.returncode, out.strip()
+    except subprocess.TimeoutExpired:
+        return 124, "หมดเวลาเชื่อมต่อ Fastboot กรุณาตรวจสอบสาย USB OTG"
+    except Exception as exc:
+        return 1, str(exc)
+
+
+def list_fastboot_devices() -> Dict[str, Any]:
+    rc, out = _run_fastboot(["devices"], timeout=6)
+    if rc == 127:
+        return {"fastboot_ready": False, "error": out, "devices": []}
+    devs: List[Dict[str, str]] = []
+    for line in out.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and SAFE_ADDR_RE.match(parts[0]):
+            devs.append({"serial": parts[0], "mode": parts[1]})
+    return {"fastboot_ready": True, "devices": devs}
+
+
+def inspect_fastboot_device(serial: str) -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial Fastboot ไม่ถูกต้อง")
+    rc, out = _run_fastboot(["-s", serial, "getvar", "all"], timeout=10)
+    if rc != 0 and not out:
+        raise ValueError("ไม่สามารถอ่านค่าจากโหมด Fastboot ได้")
+    vars_map: Dict[str, str] = {}
+    for line in out.splitlines():
+        m = re.search(r"\(bootloader\)\s*([^:]+):\s*(.+)$", line.strip())
+        if m:
+            vars_map[m.group(1).strip()] = m.group(2).strip()
+    return {
+        "serial": serial,
+        "product": vars_map.get("product", "-"),
+        "unlocked": vars_map.get("unlocked", "-"),
+        "secure": vars_map.get("secure", "-"),
+        "bootloader_version": vars_map.get("version-bootloader", "-"),
+        "frp_partition": vars_map.get("partition-type:frp", vars_map.get("frp-state", "-")),
+        "raw": "\n".join(out.splitlines()[:35]),
+    }
+
+
+def execute_fastboot_action(serial: str, action: str) -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial Fastboot ไม่ถูกต้อง")
+    if action == "oem_unlock":
+        rc, out = _run_fastboot(["-s", serial, "flashing", "unlock"], timeout=20)
+        if rc != 0:
+            rc, out = _run_fastboot(["-s", serial, "oem", "unlock"], timeout=20)
+        return {
+            "ok": rc == 0,
+            "message": out or "ส่งคำสั่งปลดล็อค Bootloader แล้ว (กรุณากดปุ่มเพิ่มเสียง/ปุ่มพาวเวอร์บนหน้าจอมือถือเป้าหมายเพื่อยืนยัน)",
+        }
+    if action == "wipe_data":
+        rc, out = _run_fastboot(["-s", serial, "-w"], timeout=25)
+        return {
+            "ok": rc == 0,
+            "message": "ล้างข้อมูลเครื่อง (Factory Reset) ผ่าน Fastboot สำเร็จ" if rc == 0 else f"ไม่สำเร็จ (เครื่องอาจล็อค Bootloader อยู่): {out}",
+        }
+    if action == "reboot_system":
+        rc, out = _run_fastboot(["-s", serial, "reboot"], timeout=10)
+        return {"ok": rc == 0, "message": "สั่งรีบูตออกจาก Fastboot เรียบร้อย" if rc == 0 else out}
+    raise ValueError(f"ไม่รู้จักคำสั่ง Fastboot: {action}")
+
+
+def execute_adb_unlock_tools(serial: str, action: str, target: str = "") -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial/IP อุปกรณ์ไม่ถูกต้อง")
+
+    intent_map = {
+        "open_accounts": ("android.settings.SYNC_SETTINGS", "เปิดหน้าจัดการบัญชี Google / ลบอีเมลบนเครื่องเป้าหมายแล้ว"),
+        "open_security": ("android.settings.SECURITY_SETTINGS", "เปิดหน้าตั้งค่าความปลอดภัยและรหัสล็อคหน้าจอแล้ว"),
+        "open_factory_reset": ("android.settings.PRIVACY_SETTINGS", "เปิดหน้าสำรองข้อมูลและรีเซ็ตเครื่อง (Factory Reset) แล้ว"),
+        "open_device_admin": ("android.settings.SETTINGS", "เปิดหน้าตั้งค่าหลักบนเครื่องเป้าหมายแล้ว"),
+    }
+    if action in intent_map:
+        intent_act, msg = intent_map[action]
+        rc, out = _adb_shell(serial, ["am", "start", "-a", intent_act], timeout=8)
+        return {"ok": rc == 0, "message": msg if rc == 0 else f"ไม่สามารถเปิดหน้าตั้งค่าได้: {out}"}
+
+    if action == "remove_admin":
+        comp = target.strip()
+        if not re.match(r"^[a-zA-Z0-9._/$]{3,160}$", comp):
+            raise ValueError("ชื่อ Component ของ Device Admin ไม่ถูกต้อง")
+        rc, out = _adb_shell(serial, ["dpm", "remove-active-admin", comp], timeout=10)
+        if rc == 0:
+            return {"ok": True, "message": f"ปลดสิทธิ์ Device Admin ({comp}) สำเร็จ! สามารถกดถอนการติดตั้งแอปได้ทันที"}
+        return {"ok": False, "message": f"ปลดสิทธิ์ไม่สำเร็จ (อาจเป็น Device Owner ระดับองค์กร): {out}"}
+
+    raise ValueError(f"ไม่รู้จักคำสั่งปลดล็อค: {action}")
