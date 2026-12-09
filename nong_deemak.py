@@ -32,8 +32,10 @@ import webbrowser
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+from deemak_pro import enrich_report_v4, read_code_context, export_executive_certificate
+from deemak_ui import DASHBOARD_HTML_V4
 
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 APP_NAME = "น้องDeemak"
 APP_EN_NAME = "NongDeemak"
 CONFIG_DIR = Path.home() / ".nong_deemak"
@@ -1443,7 +1445,7 @@ def run_deep_scan_on_file_map(
     else:
         report["baseline_diff"] = {"has_baseline": False, "new_count": len(unique_findings), "fixed_count": 0, "existing_count": 0}
 
-    return report
+    return enrich_report_v4(report)
 
 
 def scan_project(project_dir: str, offline: bool = False) -> Dict[str, Any]:
@@ -2577,7 +2579,7 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if parsed.path == "/":
-            raw = DASHBOARD_HTML.encode("utf-8")
+            raw = DASHBOARD_HTML_V4.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
@@ -2594,13 +2596,23 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
         elif parsed.path == "/api/quarantine":
             proj = qs.get("path", [""])[0]
             self._send_json({"items": list_quarantined(proj) if proj else []})
+        elif parsed.path == "/api/code-context":
+            proj = qs.get("path", [""])[0]
+            rel_f = qs.get("file", [""])[0]
+            ln = int(qs.get("line", ["1"])[0])
+            try:
+                self._send_json(read_code_context(proj, rel_f, ln))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
         elif parsed.path == "/api/export":
             proj = qs.get("path", [""])[0]
             fmt = qs.get("format", ["json"])[0].lower()
             offline = qs.get("offline", ["0"])[0] == "1"
             try:
                 report = scan_project(proj, offline=offline)
-                if fmt == "sarif":
+                if fmt == "cert":
+                    body, ctype, ext = export_executive_certificate(report), "text/html; charset=utf-8", "certificate.html"
+                elif fmt == "sarif":
                     body, ctype, ext = export_sarif(report), "application/sarif+json; charset=utf-8", "sarif"
                 elif fmt == "sbom":
                     body, ctype, ext = export_cyclonedx_sbom(report), "application/vnd.cyclonedx+json; charset=utf-8", "sbom.json"
