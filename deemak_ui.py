@@ -12,7 +12,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
 <title>น้องDeemak v4.0 Sovereign Apex — Luxury Security Gate</title>
 <style>
   :root, [data-theme="obsidian-gold"] {
-    --bg: #05070d; --panel: rgba(13, 18, 30, 0.82); --panel-solid: #0d121e;
+    --bg: #05070d; --panel: #0d121e; --panel-solid: #0d121e;
     --border: rgba(229, 193, 88, 0.24); --border-soft: rgba(148, 163, 184, 0.14);
     --text: #f8fafc; --muted: #94a3b8;
     --accent: #e5c158; --accent-2: #38bdf8; --accent-fg: #090c14;
@@ -20,7 +20,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
     --green: #10b981; --red: #f43f5e; --orange: #fb923c; --yellow: #facc15; --blue: #38bdf8;
   }
   [data-theme="cyber-emerald"] {
-    --bg: #030b09; --panel: rgba(8, 22, 18, 0.84); --panel-solid: #081612;
+    --bg: #030b09; --panel: #081612; --panel-solid: #081612;
     --border: rgba(16, 185, 129, 0.28); --border-soft: rgba(45, 212, 191, 0.14);
     --text: #ecfdf5; --muted: #6ee7b7;
     --accent: #10b981; --accent-2: #22d3ee; --accent-fg: #02130e;
@@ -40,10 +40,10 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
     padding-bottom: calc(82px + env(safe-area-inset-bottom));
     transition: background 0.3s ease, color 0.3s ease;
   }
-  #fxCanvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.55; }
+  #fxCanvas { display: none; }
   header {
     position: sticky; top: 0; z-index: 25;
-    background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: var(--panel); 
     border-bottom: 1px solid var(--border); padding: 11px 16px;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
@@ -58,7 +58,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
   }
   .container { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 14px; }
   .card {
-    background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    background: var(--panel); 
     border: 1px solid var(--border); border-radius: 16px; padding: 15px; margin-bottom: 14px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   }
@@ -136,7 +136,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
   .notice { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.45; }
   .bottom-nav {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-    background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: var(--panel); 
     border-top: 1px solid var(--border);
     display: grid; grid-template-columns: repeat(6, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
@@ -415,6 +415,15 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
         <button class="secondary" onclick="runDeviceAction('clean_junk_cache')">🧹 ล้างขยะแคชทั้งระบบ</button>
       </div>
 
+            <div style="margin-top:12px;font-size:12px;font-weight:700;color:var(--accent);">🔧 เครื่องมือช่างมือถือ & โหมดบริการ (Service Modes):</div>
+      <div class="row" style="margin-top:8px;">
+        <button class="secondary" onclick="inspectSystemLock()">🔍 เช็กสถานะล็อค/บัญชี/Bootloader</button>
+        <button class="secondary" onclick="rebootMode('recovery')">♻️ เข้า Recovery (ล้างเครื่อง)</button>
+        <button class="secondary" onclick="rebootMode('download')">⬇️ เข้า Download Mode</button>
+        <button class="secondary" onclick="rebootMode('bootloader')">⚙️ เข้า Fastboot</button>
+      </div>
+      <div id="devSystemBox" style="margin-top:10px;"></div>
+
       <div id="devThreatsBox" style="margin-top:14px;"></div>
     </div>
   </div>
@@ -670,7 +679,7 @@ async function loadProjects() {
     chip.onclick = () => selectAndScan(p);
     list.appendChild(chip);
   });
-  if (!selectedProject && data.projects.length > 0) selectAndScan(data.projects[0]);
+  // Ready immediately without blocking startup
 }
 
 async function addProject() {
@@ -814,6 +823,40 @@ async function runDeviceAction(action, pkg = "") {
   showToast(d.message);
   await loadDevices();
   await scanRemoteDevice(activeDeviceSerial);
+}
+
+window.addEventListener('error', (e) => { if (typeof showToast === 'function') showToast('⚠️ ' + e.message); });
+
+async function inspectSystemLock() {
+  if (!activeDeviceSerial) { showToast('กรุณาเชื่อมต่อและเลือกเครื่องเป้าหมายก่อน'); return; }
+  const box = document.getElementById('devSystemBox');
+  box.innerHTML = '<div class="notice">⏳ กำลังอ่านค่า Bootloader, Knox Guard และบัญชีในเครื่อง...</div>';
+  const res = await fetch('/api/device/system?serial=' + encodeURIComponent(activeDeviceSerial));
+  const d = await res.json();
+  if (d.error) { box.innerHTML = `<div class="finding CRITICAL">${d.error}</div>`; return; }
+  box.innerHTML = `
+    <div class="finding">
+      <strong>📋 ข้อมูลฮาร์ดแวร์และสถานะล็อค (${d.brand} ${d.model})</strong>
+      <div class="notice" style="color:var(--text);margin-top:6px;">
+        • Android: <b>${d.android}</b> (Security Patch: ${d.security_patch})<br>
+        • Bootloader: <b>${d.bootloader_status}</b> (Verified Boot: ${d.verified_boot})<br>
+        • Knox / KG State: <b>${d.knox_guard_status}</b><br>
+        • บัญชีที่ผูกในเครื่อง (${d.accounts.length}): <code>${d.accounts.join(', ') || 'ไม่มีบัญชีผูกอยู่'}</code><br>
+        • สิทธิ์ Device Admin (${d.device_admins.length}): <code>${d.device_admins.join(', ') || 'ไม่มี'}</code>
+      </div>
+    </div>
+  `;
+}
+
+async function rebootMode(mode) {
+  if (!activeDeviceSerial) { showToast('กรุณาเชื่อมต่อและเลือกเครื่องเป้าหมายก่อน'); return; }
+  if (!confirm(`ยืนยันสั่งรีบูตเครื่อง ${activeDeviceSerial} เข้าสู่โหมด ${mode.toUpperCase()}?`)) return;
+  const res = await fetch('/api/device/reboot', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ serial: activeDeviceSerial, mode })
+  });
+  const d = await res.json();
+  showToast(d.error ? '❌ ' + d.error : d.message);
 }
 
 loadProjects();

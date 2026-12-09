@@ -36,7 +36,7 @@ from deemak_pro import enrich_report_v4, read_code_context, export_executive_cer
 from deemak_ui import DASHBOARD_HTML_V4
 from deemak_device import (
     pair_wireless_device, connect_wireless_device, disconnect_wireless_device,
-    list_connected_devices, audit_remote_device, remediate_remote_device
+    list_connected_devices, audit_remote_device, remediate_remote_device, inspect_device_system, reboot_device_mode
 )
 
 VERSION = "4.5.0"
@@ -2591,6 +2591,12 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(raw)
         elif parsed.path == "/api/device/list":
             self._send_json(list_connected_devices())
+        elif parsed.path == "/api/device/system":
+            serial = qs.get("serial", [""])[0]
+            try:
+                self._send_json(inspect_device_system(serial))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
         elif parsed.path == "/api/device/audit":
             serial = qs.get("serial", [""])[0]
             try:
@@ -2658,6 +2664,8 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(connect_wireless_device(body.get("ip_port", "")))
             elif parsed.path == "/api/device/disconnect":
                 self._send_json(disconnect_wireless_device(body.get("serial", "")))
+            elif parsed.path == "/api/device/reboot":
+                self._send_json(reboot_device_mode(body.get("serial", ""), body.get("mode", "normal")))
             elif parsed.path == "/api/device/remediate":
                 self._send_json(remediate_remote_device(body.get("serial", ""), body.get("action", ""), body.get("package", "")))
             elif parsed.path == "/api/projects":

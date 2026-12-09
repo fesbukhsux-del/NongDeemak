@@ -284,3 +284,63 @@ def remediate_remote_device(serial: str, action: str, package: str = "") -> Dict
         return {"ok": False, "message": f"ไม่สามารถลบได้: {out} (หากแอปถือสิทธิ์ Device Admin ให้ปิดสิทธิ์ผู้ดูแลอุปกรณ์ในตั้งค่าเครื่องเป้าหมายก่อนแล้วกดลบอีกครั้ง)"}
 
     raise ValueError(f"ไม่รู้จักคำสั่ง: {action}")
+
+
+def inspect_device_system(serial: str) -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial/IP อุปกรณ์ไม่ถูกต้อง")
+
+    props = {
+        "brand": ["getprop", "ro.product.brand"],
+        "model": ["getprop", "ro.product.model"],
+        "android": ["getprop", "ro.build.version.release"],
+        "security_patch": ["getprop", "ro.build.version.security_patch"],
+        "bootloader": ["getprop", "ro.boot.flash.locked"],
+        "verified_boot": ["getprop", "ro.boot.verifiedbootstate"],
+        "knox_guard": ["getprop", "ro.boot.kg.state"],
+        "oem_unlock_allowed": ["getprop", "sys.oem_unlock_allowed"],
+    }
+    info: Dict[str, str] = {}
+    for key, cmd in props.items():
+        _, val = _adb_shell(serial, cmd, timeout=5)
+        info[key] = val.strip() or "-"
+
+    _, acc_dump = _adb_shell(serial, ["dumpsys", "account"], timeout=8)
+    accounts = re.findall(r"Account\s*\{name=([^,\s}]+),\s*type=([^}]+)\}", acc_dump)
+    formatted_accounts = [f"{name} ({atype})" for name, atype in accounts[:10]]
+
+    _, admin_dump = _adb_shell(serial, ["dumpsys", "devicepolicymanager"], timeout=8)
+    admins = sorted(set(re.findall(r"([a-zA-Z0-9._]+/\.[a-zA-Z0-9._$]+)", admin_dump)))
+
+    bl_status = "Locked (ล็อคปกติ)" if info["bootloader"] == "1" else ("Unlocked (ปลดล็อคแล้ว)" if info["bootloader"] == "0" else info["bootloader"])
+    kg_raw = info["knox_guard"]
+    kg_status = "ปกติ (ไม่ติดล็อค KG)" if kg_raw in ("-", "Completed", "Checking") else f"ตรวจพบสถานะ: {kg_raw}"
+
+    return {
+        "serial": serial,
+        "brand": info["brand"],
+        "model": info["model"],
+        "android": info["android"],
+        "security_patch": info["security_patch"],
+        "bootloader_status": bl_status,
+        "verified_boot": info["verified_boot"],
+        "knox_guard_status": kg_status,
+        "accounts": formatted_accounts,
+        "device_admins": admins,
+    }
+
+
+def reboot_device_mode(serial: str, mode: str) -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial/IP อุปกรณ์ไม่ถูกต้อง")
+    allowed_modes = {
+        "normal": ([], "สั่งรีสตาร์ทเครื่องตามปกติเรียบร้อย"),
+        "recovery": (["recovery"], "สั่งรีบูตเข้าสู่ Recovery Mode (สำหรับล้างเครื่อง/Factory Reset) เรียบร้อย"),
+        "bootloader": (["bootloader"], "สั่งรีบูตเข้าสู่ Bootloader / Fastboot Mode เรียบร้อย"),
+        "download": (["download"], "สั่งรีบูตเข้าสู่ Download Mode (Samsung Odin) เรียบร้อย"),
+    }
+    if mode not in allowed_modes:
+        raise ValueError("โหมดรีบูตไม่ถูกต้อง")
+    extra_args, msg = allowed_modes[mode]
+    rc, out = _run_adb(["-s", serial, "reboot"] + extra_args, timeout=10)
+    return {"ok": rc == 0, "message": msg if rc == 0 else f"คำสั่งไม่สำเร็จ: {out}"}
