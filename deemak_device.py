@@ -1,0 +1,286 @@
+"""
+น้องDeemak v4.5 Sovereign Remote Device Shield
+100% Real Wireless ADB Adware, Overlay Hijack & Malware Removal Engine
+Zero-Dependency Python 3.10+ (Strict Argument Validation, No shell=True)
+"""
+
+import re
+import shutil
+import subprocess
+from typing import Any, Dict, List, Optional, Tuple
+
+SAFE_ADDR_RE = re.compile(r"^[a-zA-Z0-9._:-]{3,64}$")
+SAFE_PKG_RE = re.compile(r"^[a-zA-Z0-9._]{2,120}$")
+SAFE_CODE_RE = re.compile(r"^\d{6}$")
+
+TRUSTED_INSTALLERS = {
+    "com.android.vending",
+    "com.sec.android.app.samsungapps",
+    "com.xiaomi.market",
+    "com.heytap.market",
+    "com.vivo.appstore",
+    "com.huawei.appmarket",
+    "com.google.android.packageinstaller",
+}
+
+ADWARE_KEYWORDS = (
+    "cleaner", "booster", "antivirus", "flashlight", "battery.saver",
+    "batterysaver", "ram.clean", "junk", "speedup", "adpush", "popup",
+    "wifi.master", "applock", "wallpaper.live", "weather.widget",
+    "phone.cool", "super.clean", "virus.remove", "optimizer", "file.master",
+)
+
+
+def _run_adb(args: List[str], timeout: int = 12) -> Tuple[int, str]:
+    adb_bin = shutil.which("adb")
+    if not adb_bin:
+        return 127, "ไม่พบคำสั่ง adb กรุณารัน: pkg install android-tools -y ใน Termux"
+    try:
+        proc = subprocess.run(
+            [adb_bin] + args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            errors="replace",
+        )
+        out = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+        return proc.returncode, out.strip()
+    except subprocess.TimeoutExpired:
+        return 124, "หมดเวลาการเชื่อมต่อ (Timeout) กรุณาตรวจสอบ IP, พอร์ต และเครือข่าย Wi-Fi"
+    except Exception as exc:
+        return 1, str(exc)
+
+
+def _adb_shell(serial: str, shell_args: List[str], timeout: int = 12) -> Tuple[int, str]:
+    if not SAFE_ADDR_RE.match(serial):
+        return 1, "Serial/IP ของอุปกรณ์ไม่ถูกต้อง"
+    return _run_adb(["-s", serial, "shell"] + shell_args, timeout=timeout)
+
+
+def pair_wireless_device(ip_port: str, pairing_code: str) -> Dict[str, Any]:
+    addr = ip_port.strip()
+    code = re.sub(r"\s+", "", pairing_code.strip())
+    if not SAFE_ADDR_RE.match(addr) or ":" not in addr:
+        raise ValueError("รูปแบบ IP:Port สำหรับจับคู่ไม่ถูกต้อง (ตัวอย่าง: 192.168.1.45:37891)")
+    if not SAFE_CODE_RE.match(code):
+        raise ValueError("รหัสจับคู่ (Pairing Code) ต้องเป็นตัวเลข 6 หลัก")
+    rc, out = _run_adb(["pair", addr, code], timeout=15)
+    ok = rc == 0 and "successfully paired" in out.lower()
+    return {"ok": ok, "message": out or ("จับคู่สำเร็จ" if ok else "จับคู่ไม่สำเร็จ")}
+
+
+def connect_wireless_device(ip_port: str) -> Dict[str, Any]:
+    addr = ip_port.strip()
+    if not SAFE_ADDR_RE.match(addr) or ":" not in addr:
+        raise ValueError("รูปแบบ IP:Port ไม่ถูกต้อง (ตัวอย่าง: 192.168.1.45:41235)")
+    rc, out = _run_adb(["connect", addr], timeout=12)
+    low = out.lower()
+    ok = rc == 0 and ("connected to" in low or "already connected" in low)
+    return {"ok": ok, "serial": addr, "message": out}
+
+
+def disconnect_wireless_device(serial: Optional[str] = None) -> Dict[str, Any]:
+    if serial and SAFE_ADDR_RE.match(serial.strip()):
+        rc, out = _run_adb(["disconnect", serial.strip()], timeout=8)
+    else:
+        rc, out = _run_adb(["disconnect"], timeout=8)
+    return {"ok": rc == 0, "message": out or "ตัดการเชื่อมต่อเรียบร้อย"}
+
+
+def list_connected_devices() -> Dict[str, Any]:
+    rc, out = _run_adb(["devices", "-l"], timeout=8)
+    if rc == 127:
+        return {"adb_ready": False, "error": out, "devices": []}
+
+    devices: List[Dict[str, Any]] = []
+    for line in out.splitlines()[1:]:
+        parts = line.strip().split()
+        if len(parts) < 2:
+            continue
+        serial, state = parts[0], parts[1]
+        meta = {}
+        for token in parts[2:]:
+            if ":" in token:
+                k, v = token.split(":", 1)
+                meta[k] = v
+
+        info: Dict[str, Any] = {
+            "serial": serial,
+            "state": state,
+            "model": meta.get("model", serial),
+            "device": meta.get("device", "-"),
+            "android_version": "-",
+            "battery": "-",
+            "private_dns": "off",
+        }
+        if state == "device":
+            _, ver = _adb_shell(serial, ["getprop", "ro.build.version.release"], timeout=5)
+            _, bat = _adb_shell(serial, ["dumpsys", "battery"], timeout=5)
+            _, dns_mode = _adb_shell(serial, ["settings", "get", "global", "private_dns_mode"], timeout=5)
+            _, dns_host = _adb_shell(serial, ["settings", "get", "global", "private_dns_specifier"], timeout=5)
+            info["android_version"] = ver.strip() or "-"
+            m_bat = re.search(r"level:\s*(\d+)", bat)
+            if m_bat:
+                info["battery"] = f"{m_bat.group(1)}%"
+            if dns_mode.strip() == "hostname" and dns_host.strip() not in ("", "null"):
+                info["private_dns"] = dns_host.strip()
+        devices.append(info)
+
+    return {"adb_ready": True, "devices": devices}
+
+
+def audit_remote_device(serial: str) -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial/IP อุปกรณ์ไม่ถูกต้อง")
+
+    rc, pkg_out = _adb_shell(serial, ["pm", "list", "packages", "-3", "-i"], timeout=15)
+    if rc != 0:
+        raise ValueError(f"ไม่สามารถเข้าถึงอุปกรณ์ {serial} ได้ ({pkg_out})")
+
+    third_party_pkgs: Dict[str, str] = {}
+    for line in pkg_out.splitlines():
+        m = re.match(r"^package:([a-zA-Z0-9._]+)(?:\s+installer=(\S+))?", line.strip())
+        if m:
+            third_party_pkgs[m.group(1)] = m.group(2) or "null"
+
+    _, overlay_out = _adb_shell(serial, ["cmd", "appops", "query-op", "--user", "0", "SYSTEM_ALERT_WINDOW", "allow"], timeout=10)
+    overlay_pkgs = {ln.strip() for ln in overlay_out.splitlines() if SAFE_PKG_RE.match(ln.strip())}
+    if not overlay_pkgs:
+        _, appops_dump = _adb_shell(serial, ["dumpsys", "appops"], timeout=12)
+        cur_pkg = ""
+        for ln in appops_dump.splitlines():
+            pm_m = re.match(r"^\s*Package\s+([a-zA-Z0-9._]+):", ln)
+            if pm_m:
+                cur_pkg = pm_m.group(1)
+            elif cur_pkg and "SYSTEM_ALERT_WINDOW" in ln and "allow" in ln.lower():
+                overlay_pkgs.add(cur_pkg)
+
+    _, admin_out = _adb_shell(serial, ["dumpsys", "devicepolicymanager"], timeout=10)
+    admin_pkgs = set(re.findall(r"([a-zA-Z0-9._]+)/\.[a-zA-Z0-9._$]+", admin_out))
+
+    _, acc_out = _adb_shell(serial, ["settings", "get", "secure", "enabled_accessibility_services"], timeout=6)
+    acc_pkgs = set(re.findall(r"([a-zA-Z0-9._]+)/", acc_out))
+
+    _, dns_mode = _adb_shell(serial, ["settings", "get", "global", "private_dns_mode"], timeout=5)
+    _, dns_host = _adb_shell(serial, ["settings", "get", "global", "private_dns_specifier"], timeout=5)
+    adblock_active = (dns_mode.strip() == "hostname" and "adguard" in dns_host.lower())
+
+    threats: List[Dict[str, Any]] = []
+    for pkg, installer in sorted(third_party_pkgs.items()):
+        low = pkg.lower()
+        reasons: List[str] = []
+        severity = "LOW"
+        is_sideload = installer not in TRUSTED_INSTALLERS
+        has_overlay = pkg in overlay_pkgs
+        is_admin = pkg in admin_pkgs
+        has_acc = pkg in acc_pkgs
+        has_ad_kw = any(kw in low for kw in ADWARE_KEYWORDS)
+
+        if is_admin:
+            severity = "CRITICAL"
+            reasons.append("ถือสิทธิ์ Device Administrator (ป้องกันการกดลบปกติ — พฤติกรรมมัลแวร์/แอปดูดเงิน)")
+        if has_overlay and is_sideload:
+            severity = "CRITICAL"
+            reasons.append("ติดตั้งจากนอก Play Store และเปิดสิทธิ์แสดงทับหน้าจอ (ตัวการโฆษณาเด้งเต็มจอ)")
+        elif has_overlay and has_ad_kw:
+            severity = "CRITICAL"
+            reasons.append("แอปกลุ่ม Cleaner/Booster ที่เปิดสิทธิ์แสดงโฆษณาทับหน้าจอ")
+        elif has_overlay:
+            if severity != "CRITICAL":
+                severity = "HIGH"
+            reasons.append("เปิดสิทธิ์แสดงทับหน้าจอ (SYSTEM_ALERT_WINDOW) สามารถเด้งหน้าต่างโฆษณาได้")
+
+        if has_acc:
+            severity = "CRITICAL" if is_sideload else "HIGH"
+            reasons.append("เปิดสิทธิ์ Accessibility Service (ควบคุมหน้าจอ/กดปุ่มอัตโนมัติ)")
+        if is_sideload:
+            if severity == "LOW":
+                severity = "HIGH"
+            reasons.append(f"ติดตั้งจากแหล่งภายนอก (installer={installer})")
+        if has_ad_kw:
+            if severity == "LOW":
+                severity = "MEDIUM"
+            reasons.append("ชื่อแพ็กเกจตรงกับกลุ่มแอปแฝงโฆษณา/ตัวล้างเครื่องปลอม")
+
+        if reasons:
+            threats.append({
+                "package": pkg,
+                "severity": severity,
+                "installer": installer,
+                "has_overlay": has_overlay,
+                "is_admin": is_admin,
+                "reasons": reasons,
+            })
+
+    sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
+    threats.sort(key=lambda x: (-sev_rank.get(x["severity"], 0), x["package"]))
+
+    crit = sum(1 for t in threats if t["severity"] == "CRITICAL")
+    high = sum(1 for t in threats if t["severity"] == "HIGH")
+    med = sum(1 for t in threats if t["severity"] == "MEDIUM")
+    health_score = max(0, 100 - (crit * 25 + high * 12 + med * 5) - (0 if adblock_active else 10))
+
+    return {
+        "serial": serial,
+        "health_score": health_score,
+        "total_user_apps": len(third_party_pkgs),
+        "overlay_allowed_count": len(overlay_pkgs & set(third_party_pkgs.keys())),
+        "adguard_dns_active": adblock_active,
+        "current_dns": dns_host.strip() if dns_mode.strip() == "hostname" else "ปิดอยู่ (Default)",
+        "summary": {"CRITICAL": crit, "HIGH": high, "MEDIUM": med},
+        "threats": threats,
+    }
+
+
+def remediate_remote_device(serial: str, action: str, package: str = "") -> Dict[str, Any]:
+    if not SAFE_ADDR_RE.match(serial):
+        raise ValueError("Serial/IP อุปกรณ์ไม่ถูกต้อง")
+
+    if action == "enable_adguard_dns":
+        _adb_shell(serial, ["settings", "put", "global", "private_dns_mode", "hostname"])
+        rc, _ = _adb_shell(serial, ["settings", "put", "global", "private_dns_specifier", "dns.adguard-dns.com"])
+        return {"ok": rc == 0, "message": "🛡️ เปิดระบบบล็อกโฆษณา AdGuard DNS (dns.adguard-dns.com) บนเครื่องเป้าหมายสำเร็จ!"}
+
+    if action == "disable_adguard_dns":
+        rc, _ = _adb_shell(serial, ["settings", "put", "global", "private_dns_mode", "opportunistic"])
+        return {"ok": rc == 0, "message": "คืนค่า Private DNS เป็นอัตโนมัติเรียบร้อย"}
+
+    if action == "revoke_all_overlays":
+        audit = audit_remote_device(serial)
+        revoked = 0
+        for t in audit["threats"]:
+            if t["has_overlay"]:
+                _adb_shell(serial, ["cmd", "appops", "set", t["package"], "SYSTEM_ALERT_WINDOW", "ignore"])
+                _adb_shell(serial, ["am", "force-stop", t["package"]])
+                revoked += 1
+        return {"ok": True, "message": f"🚫 ปิดสิทธิ์เด้งโฆษณาทับหน้าจอและหยุดการทำงานไปทั้งหมด {revoked} แอป!"}
+
+    if action == "clean_junk_cache":
+        rc, _ = _adb_shell(serial, ["pm", "trim-caches", "999999999999"], timeout=15)
+        return {"ok": rc == 0, "message": "🧹 ล้างไฟล์ขยะแคชทั่วทั้งระบบของเครื่องเป้าหมายเรียบร้อยแล้ว!"}
+
+    pkg = package.strip()
+    if not SAFE_PKG_RE.match(pkg):
+        raise ValueError("ชื่อแพ็กเกจแอปไม่ถูกต้อง")
+
+    if action == "revoke_overlay":
+        rc, _ = _adb_shell(serial, ["cmd", "appops", "set", pkg, "SYSTEM_ALERT_WINDOW", "ignore"])
+        _adb_shell(serial, ["am", "force-stop", pkg])
+        return {"ok": rc == 0, "message": f"🚫 ปิดสิทธิ์แสดงทับหน้าจอของ {pkg} เรียบร้อย"}
+
+    if action == "force_stop":
+        rc, _ = _adb_shell(serial, ["am", "force-stop", pkg])
+        return {"ok": rc == 0, "message": f"⏹️ สั่งหยุดการทำงานเบื้องหลัง {pkg} ทันที"}
+
+    if action == "uninstall_user":
+        _adb_shell(serial, ["cmd", "appops", "set", pkg, "SYSTEM_ALERT_WINDOW", "ignore"])
+        _adb_shell(serial, ["am", "force-stop", pkg])
+        rc, out = _adb_shell(serial, ["pm", "uninstall", "--user", "0", pkg], timeout=15)
+        if rc == 0 and "success" in out.lower():
+            return {"ok": True, "message": f"🗑️ ถอนการติดตั้ง {pkg} ออกจากเครื่องเป้าหมายสำเร็จ 100%!"}
+        rc2, _ = _adb_shell(serial, ["pm", "disable-user", "--user", "0", pkg], timeout=10)
+        if rc2 == 0:
+            return {"ok": True, "message": f"🔒 ปิดการใช้งานถาวร (Disable) {pkg} สำเร็จ ({out})"}
+        return {"ok": False, "message": f"ไม่สามารถลบได้: {out} (หากแอปถือสิทธิ์ Device Admin ให้ปิดสิทธิ์ผู้ดูแลอุปกรณ์ในตั้งค่าเครื่องเป้าหมายก่อนแล้วกดลบอีกครั้ง)"}
+
+    raise ValueError(f"ไม่รู้จักคำสั่ง: {action}")

@@ -94,7 +94,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
     background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border-soft); border-radius: 14px;
   }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  @media (min-width: 720px) { .stats { grid-template-columns: repeat(5, 1fr); } }
+  @media (min-width: 720px) { .stats { grid-template-columns: repeat(6, 1fr); } }
   .stat-box {
     background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border-soft);
     border-radius: 12px; padding: 10px; text-align: center;
@@ -138,7 +138,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
     background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--border);
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
   .nav-item {
@@ -360,9 +360,69 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
   </div>
 </div>
 
+  <!-- TAB 6: REMOTE DEVICE SHIELD (WIRELESS ADB) -->
+  <div id="tab-device" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+        <strong style="font-size:15px;color:var(--accent);">📱 ศูนย์ล้างโฆษณาเด้ง & ไวรัสระยะไกล (Wireless ADB)</strong>
+        <span class="pill">No Cable • Remote Control</span>
+      </div>
+      <div class="notice" style="background:rgba(0,0,0,0.24);padding:10px;border-radius:10px;border:1px solid var(--border-soft);">
+        <strong>📋 วิธีเชื่อมต่ออีกเครื่องแบบไร้สาย (ใช้ Wi-Fi วงเดียวกัน หรือแชร์ Hotspot จากเครื่องเรา):</strong><br>
+        1. บนเครื่องเป้าหมาย: เข้า <b>ตั้งค่า &gt; เกี่ยวกับโทรศัพท์ &gt; แตะ "หมายเลขบิลด์" 7 ครั้ง</b><br>
+        2. เข้า <b>ตัวเลือกสำหรับนักพัฒนา &gt; เปิด "การแก้ไขข้อบกพร่องแบบไร้สาย" (Wireless debugging)</b> แล้วแตะเข้าไปดู IP:Port<br>
+        3. หากเชื่อมต่อครั้งแรก: กด <b>"จับคู่อุปกรณ์ด้วยรหัสจับคู่"</b> แล้วกรอก IP:Port + รหัส 6 หลักด้านล่างก่อนกดเชื่อมต่อ
+      </div>
+
+      <div style="margin-top:10px;font-size:12px;font-weight:700;color:var(--accent);">ขั้นที่ 1: จับคู่ครั้งแรก (Pairing)</div>
+      <div class="row" style="margin-top:6px;">
+        <input type="text" id="pairAddr" placeholder="IP:Port จับคู่ เช่น 192.168.1.45:37891">
+        <input type="text" id="pairCode" placeholder="รหัส 6 หลัก" style="max-width:130px;">
+        <button class="secondary" onclick="pairDevice()">🔗 จับคู่</button>
+      </div>
+
+      <div style="margin-top:10px;font-size:12px;font-weight:700;color:var(--accent);">ขั้นที่ 2: เชื่อมต่อพอร์ตควบคุม (Connect)</div>
+      <div class="row" style="margin-top:6px;">
+        <input type="text" id="connAddr" placeholder="IP:Port เชื่อมต่อ เช่น 192.168.1.45:41235">
+        <button onclick="connectDevice()">⚡ เชื่อมต่อไร้สาย</button>
+        <button class="secondary" onclick="loadDevices()">🔄 รีเฟรช</button>
+      </div>
+
+      <div id="deviceListBox" style="margin-top:12px;"></div>
+    </div>
+
+    <div id="deviceAuditCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h3 id="devAuditTitle" style="margin:0;color:var(--accent);font-size:16px;"></h3>
+          <div id="devAuditMeta" class="notice"></div>
+        </div>
+        <button class="secondary" style="min-height:36px;padding:6px 10px;" onclick="scanRemoteDevice(activeDeviceSerial)">🔄 สแกนซ้ำ</button>
+      </div>
+
+      <div class="stats" style="margin-top:10px;">
+        <div class="stat-box"><span>สุขภาพเครื่อง</span><span id="devScore" class="num" style="color:var(--green)">100</span></div>
+        <div class="stat-box"><span>CRITICAL</span><span id="devCrit" class="num" style="color:var(--red)">0</span></div>
+        <div class="stat-box"><span>HIGH</span><span id="devHigh" class="num" style="color:var(--orange)">0</span></div>
+        <div class="stat-box"><span>สิทธิ์ทับหน้าจอ</span><span id="devOverlay" class="num" style="color:var(--yellow)">0</span></div>
+        <div class="stat-box"><span>แอปในเครื่อง</span><span id="devApps" class="num">0</span></div>
+      </div>
+
+      <div style="margin-top:12px;font-size:12px;font-weight:700;color:var(--accent);">⚡ เครื่องมือล้างโฆษณาและเพิ่มความเร็วในคลิกเดียว:</div>
+      <div class="row" style="margin-top:8px;">
+        <button onclick="runDeviceAction('enable_adguard_dns')">🛡️ เปิดบล็อกโฆษณาทั้งเครื่อง (AdGuard DNS)</button>
+        <button class="secondary" onclick="runDeviceAction('revoke_all_overlays')">🚫 ปิดสิทธิ์เด้งโฆษณาทับจอทั้งหมด</button>
+        <button class="secondary" onclick="runDeviceAction('clean_junk_cache')">🧹 ล้างขยะแคชทั้งระบบ</button>
+      </div>
+
+      <div id="devThreatsBox" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
 <!-- BOTTOM NAV -->
 <nav class="bottom-nav">
   <button class="nav-item active" onclick="switchTab('scanner', this)"><span class="ico">🛡️</span>สแกน</button>
+  <button class="nav-item" onclick="switchTab('device', this)"><span class="ico">📱</span>ล้างไวรัส</button>
   <button class="nav-item" onclick="switchTab('guardrails', this)"><span class="ico">🧠</span>AI Guard</button>
   <button class="nav-item" onclick="switchTab('inspector', this)"><span class="ico">🔬</span>วิเคราะห์คีย์</button>
   <button class="nav-item" onclick="switchTab('quarantine', this)"><span class="ico">📦</span>กักกัน</button>
@@ -445,9 +505,10 @@ function changeTheme(t) {
 function switchTab(name, btn) {
   document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  ['scanner', 'guardrails', 'inspector', 'quarantine', 'rules'].forEach(t => {
+  ['scanner', 'device', 'guardrails', 'inspector', 'quarantine', 'rules'].forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
   });
+  if (name === 'device') loadDevices();
   if (name === 'quarantine') loadQuarantine();
   if (name === 'rules' && allRules.length === 0) loadRules();
 }
@@ -624,7 +685,138 @@ async function addProject() {
   if (data.error) { showToast('❌ ' + data.error); return; }
   inp.value = '';
   selectedProject = data.added;
-  await loadProjects();
+  await let activeDeviceSerial = "";
+
+async function loadDevices() {
+  const box = document.getElementById('deviceListBox');
+  box.innerHTML = '<div class="notice">⏳ กำลังค้นหาอุปกรณ์ที่เชื่อมต่อ...</div>';
+  const res = await fetch('/api/device/list');
+  const data = await res.json();
+  if (!data.adb_ready) {
+    box.innerHTML = `<div class="finding CRITICAL"><strong>⚠️ ${data.error}</strong></div>`;
+    return;
+  }
+  const devs = data.devices || [];
+  if (!devs.length) {
+    box.innerHTML = '<div class="notice">ยังไม่มีอุปกรณ์เชื่อมต่อ กรุณากรอก IP:Port ด้านบนแล้วกด "เชื่อมต่อไร้สาย"</div>';
+    return;
+  }
+  box.innerHTML = devs.map(d => `
+    <div class="finding ${d.state === 'device' ? '' : 'MEDIUM'}">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>📱 ${d.model}</strong> <code>${d.serial}</code>
+          <div class="notice">สถานะ: <b>${d.state}</b> | Android ${d.android_version} | แบตเตอรี่: ${d.battery} | DNS: <code>${d.private_dns}</code></div>
+        </div>
+        <div class="row">
+          ${d.state === 'device' ? `<button style="min-height:36px;padding:6px 12px;" onclick="scanRemoteDevice('${d.serial}')">🔍 สแกนไวรัส/โฆษณา</button>` : ''}
+          <button class="secondary" style="min-height:36px;padding:6px 10px;" onclick="disconnectDevice('${d.serial}')">🔌 ตัดการเชื่อมต่อ</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function pairDevice() {
+  const ip_port = document.getElementById('pairAddr').value.trim();
+  const code = document.getElementById('pairCode').value.trim();
+  if (!ip_port || !code) { showToast('กรุณากรอก IP:Port และรหัส 6 หลัก'); return; }
+  showToast('🔗 กำลังจับคู่อุปกรณ์...');
+  const res = await fetch('/api/device/pair', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ ip_port, code })
+  });
+  const d = await res.json();
+  showToast(d.error ? '❌ ' + d.error : (d.ok ? '✅ ' + d.message : '⚠️ ' + d.message));
+}
+
+async function connectDevice() {
+  const ip_port = document.getElementById('connAddr').value.trim();
+  if (!ip_port) { showToast('กรุณากรอก IP:Port สำหรับเชื่อมต่อ'); return; }
+  showToast('⚡ กำลังเชื่อมต่อไร้สาย...');
+  const res = await fetch('/api/device/connect', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ ip_port })
+  });
+  const d = await res.json();
+  if (d.error) { showToast('❌ ' + d.error); return; }
+  showToast(d.ok ? '✅ เชื่อมต่อสำเร็จ!' : '⚠️ ' + d.message);
+  await loadDevices();
+  if (d.ok) scanRemoteDevice(ip_port);
+}
+
+async function disconnectDevice(serial) {
+  await fetch('/api/device/disconnect', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ serial })
+  });
+  showToast('🔌 ตัดการเชื่อมต่อแล้ว');
+  document.getElementById('deviceAuditCard').classList.add('hidden');
+  loadDevices();
+}
+
+async function scanRemoteDevice(serial) {
+  if (!serial) return;
+  activeDeviceSerial = serial;
+  const card = document.getElementById('deviceAuditCard');
+  card.classList.remove('hidden');
+  document.getElementById('devAuditTitle').textContent = '⏳ กำลังสแกนแอปแฝงและสิทธิ์โฆษณาบน ' + serial + '...';
+  const res = await fetch('/api/device/audit?serial=' + encodeURIComponent(serial));
+  const d = await res.json();
+  if (d.error) { showToast('❌ ' + d.error); return; }
+  document.getElementById('devAuditTitle').textContent = '🛡️ ผลตรวจสอบเครื่องเป้าหมาย: ' + d.serial;
+  document.getElementById('devAuditMeta').textContent = `Private DNS ปัจจุบัน: ${d.current_dns} • บล็อกโฆษณาระดับระบบ: ${d.adguard_dns_active ? 'เปิดใช้งานอยู่ ✅' : 'ยังไม่เปิด ⚠️'}`;
+  document.getElementById('devScore').textContent = d.health_score + '/100';
+  document.getElementById('devCrit').textContent = d.summary.CRITICAL;
+  document.getElementById('devHigh').textContent = d.summary.HIGH;
+  document.getElementById('devOverlay').textContent = d.overlay_allowed_count;
+  document.getElementById('devApps').textContent = d.total_user_apps;
+
+  const box = document.getElementById('devThreatsBox');
+  const list = d.threats || [];
+  if (!list.length) {
+    box.innerHTML = '<div style="padding:18px;text-align:center;color:var(--green);font-weight:700;">✅ ไม่พบแอปไวรัสหรือแอปเด้งโฆษณาต้องสงสัยในเครื่องนี้</div>';
+    return;
+  }
+  box.innerHTML = list.map(t => `
+    <div class="finding ${t.severity}">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <span class="badge ${t.severity}">${t.severity}</span>
+          <code>${t.package}</code>
+          <div class="notice">แหล่งติดตั้ง: <b>${t.installer}</b></div>
+        </div>
+        <div class="row">
+          ${t.has_overlay ? `<button class="secondary" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="runDeviceAction('revoke_overlay','${t.package}')">🚫 ปิดทับจอ</button>` : ''}
+          <button class="secondary" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="runDeviceAction('force_stop','${t.package}')">⏹️ หยุดแอป</button>
+          <button class="danger" style="min-height:34px;padding:4px 9px;font-size:11px;" onclick="confirmUninstallRemote('${t.package}')">🗑️ ลบแอป</button>
+        </div>
+      </div>
+      <div class="notice" style="margin-top:6px;color:var(--text);">• ${t.reasons.join('<br>• ')}</div>
+    </div>
+  `).join('');
+}
+
+function confirmUninstallRemote(pkg) {
+  if (!confirm(`ยืนยันสั่งถอนการติดตั้ง "${pkg}" ออกจากเครื่องเป้าหมายทันที?`)) return;
+  runDeviceAction('uninstall_user', pkg);
+}
+
+async function runDeviceAction(action, pkg = "") {
+  if (!activeDeviceSerial) { showToast('กรุณาเชื่อมต่อและเลือกเครื่องเป้าหมายก่อน'); return; }
+  showToast('⚡ กำลังส่งคำสั่งไปยังเครื่องเป้าหมาย...');
+  const res = await fetch('/api/device/remediate', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ serial: activeDeviceSerial, action, package: pkg })
+  });
+  const d = await res.json();
+  if (d.error) { showToast('❌ ' + d.error); return; }
+  showToast(d.message);
+  await loadDevices();
+  await scanRemoteDevice(activeDeviceSerial);
+}
+
+loadProjects();
   await selectAndScan(selectedProject);
 }
 

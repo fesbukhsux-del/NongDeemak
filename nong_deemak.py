@@ -34,8 +34,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from deemak_pro import enrich_report_v4, read_code_context, export_executive_certificate
 from deemak_ui import DASHBOARD_HTML_V4
+from deemak_device import (
+    pair_wireless_device, connect_wireless_device, disconnect_wireless_device,
+    list_connected_devices, audit_remote_device, remediate_remote_device
+)
 
-VERSION = "4.0.0"
+VERSION = "4.5.0"
 APP_NAME = "น้องDeemak"
 APP_EN_NAME = "NongDeemak"
 CONFIG_DIR = Path.home() / ".nong_deemak"
@@ -2585,6 +2589,14 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif parsed.path == "/api/device/list":
+            self._send_json(list_connected_devices())
+        elif parsed.path == "/api/device/audit":
+            serial = qs.get("serial", [""])[0]
+            try:
+                self._send_json(audit_remote_device(serial))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
         elif parsed.path == "/api/projects":
             self._send_json({"projects": load_saved_projects()})
         elif parsed.path == "/api/browse":
@@ -2640,7 +2652,15 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         body = self._read_json()
         try:
-            if parsed.path == "/api/projects":
+            if parsed.path == "/api/device/pair":
+                self._send_json(pair_wireless_device(body.get("ip_port", ""), body.get("code", "")))
+            elif parsed.path == "/api/device/connect":
+                self._send_json(connect_wireless_device(body.get("ip_port", "")))
+            elif parsed.path == "/api/device/disconnect":
+                self._send_json(disconnect_wireless_device(body.get("serial", "")))
+            elif parsed.path == "/api/device/remediate":
+                self._send_json(remediate_remote_device(body.get("serial", ""), body.get("action", ""), body.get("package", "")))
+            elif parsed.path == "/api/projects":
                 raw_path = body.get("path", "").strip()
                 resolved = str(Path(raw_path).expanduser().resolve())
                 if not os.path.isdir(resolved):
