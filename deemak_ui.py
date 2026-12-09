@@ -52,7 +52,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
   code { background:rgba(15,23,42,0.8); color:#7dd3fc; padding:2px 5px; border-radius:4px; font-size:11px; word-break:break-all; }
   .notice { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.45; }
   .hidden { display:none !important; }
-  .bottom-nav { position:fixed; bottom:0; left:0; right:0; z-index:30; background:var(--panel); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(6,1fr); padding:5px 2px; }
+  .bottom-nav { position:fixed; bottom:0; left:0; right:0; z-index:30; background:var(--panel); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(7,1fr); padding:5px 2px; }
   .nav-item { background:transparent; color:var(--muted); border:none; display:flex; flex-direction:column; align-items:center; font-size:10px; font-weight:700; padding:4px 1px; min-height:48px; border-radius:8px; }
   .nav-item .ico { font-size:17px; margin-bottom:2px; }
   .nav-item.active { color:var(--accent); background:rgba(229,193,88,0.14); }
@@ -171,6 +171,39 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="tab-facebook" class="hidden">
+    <div class="card">
+      <strong style="font-size:15px;color:var(--accent);">📘 ศูนย์กู้คืน & แก้ไขปัญหา Facebook ทุกกรณี</strong>
+      <div class="notice">เลือกอาการที่พบเพื่อรับขั้นตอนกู้คืน ลิงก์ศูนย์ช่วยเหลือทางการของ Meta และเครื่องมือซ่อมแอปผ่าน ADB</div>
+      <div class="row" style="margin-top:8px;">
+        <select id="fbCaseSelect" onchange="loadFbCase()" style="flex:1;">
+          <option value="hacked">1. บัญชีโดนแฮก / ถูกเปลี่ยนอีเมล-เบอร์-รหัสผ่าน</option>
+          <option value="forgot_pass">2. ลืมรหัสผ่าน / เข้าอีเมลหรือเบอร์เดิมไม่ได้</option>
+          <option value="checkpoint_lock">3. บัญชีติดล็อคความปลอดภัย (Checkpoint)</option>
+          <option value="two_factor">4. ติดรหัส 2 ชั้น (2FA) / OTP ไม่เข้า</option>
+          <option value="disabled">5. บัญชีถูกปิดใช้งาน (Disabled) / ยื่นอุทธรณ์</option>
+          <option value="app_crash">6. แอป Facebook ค้าง / เด้งหลุด / ล็อกอินวนลูป</option>
+        </select>
+        <button onclick="loadFbCase()">🔍 แสดงวิธีแก้</button>
+      </div>
+      <div id="fbGuideBox" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:14px;color:var(--accent);">🛠️ เครื่องมือซ่อมแอป Facebook (ADB) & สแกนตรวจไฟล์ดูดรหัส</strong>
+      <div class="row" style="margin-top:8px;">
+        <button class="secondary" onclick="runFbAdb('check_fb')">📲 เช็กเวอร์ชันแอป FB ในเครื่อง</button>
+        <button class="secondary" onclick="runFbAdb('force_stop_fb')">🛑 หยุดแอป & ล้างแคช FB</button>
+        <button class="secondary" onclick="runFbAdb('open_app_info')">⚙️ เปิดหน้าข้อมูลแอป FB</button>
+        <button onclick="runFbAdb('open_hacked_url')">🌐 เปิดหน้ากู้บัญชีบนเครื่องเป้าหมาย</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="danger" onclick="scanFbLeaks()">🕵️ สแกนหา Token/Cookie เฟซรั่วใน Download</button>
+      </div>
+      <div id="fbToolOut" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
   <div id="tab-guardrails" class="hidden"><div class="card"><strong style="color:var(--accent);">🧠 AI Guardrails Playground</strong><textarea id="guardInput" rows="4" style="width:100%;margin-top:8px;" placeholder="พิมพ์ข้อความทดสอบ..."></textarea><div class="row" style="margin-top:8px;"><button onclick="runGuardrails()">⚡ ทดสอบ</button><button class="secondary" onclick="fillSampleGuard()">ใส่ตัวอย่าง</button></div><div id="guardOutput" style="margin-top:10px;"></div></div></div>
   <div id="tab-inspector" class="hidden"><div class="card"><strong style="color:var(--accent);">🔬 วิเคราะห์ API Key / JWT / บัตรประชาชน</strong><textarea id="inspectInput" rows="4" style="width:100%;margin-top:8px;" placeholder="วาง Token หรือข้อความ..."></textarea><div class="row" style="margin-top:8px;"><button onclick="runInspector()">🔍 วิเคราะห์</button></div><div id="inspectOutput" style="margin-top:10px;"></div></div></div>
   <div id="tab-quarantine" class="hidden"><div class="card"><strong style="color:var(--accent);">📦 ไฟล์ที่กักกัน (Quarantine)</strong><div id="quarantineList" style="margin-top:8px;"></div></div></div>
@@ -180,6 +213,7 @@ DASHBOARD_HTML_V4 = r"""<!DOCTYPE html>
 <nav class="bottom-nav">
   <button class="nav-item active" onclick="switchTab('scanner',this)"><span class="ico">🛡️</span>สแกน</button>
   <button class="nav-item" onclick="switchTab('device',this)"><span class="ico">📱</span>ล้าง/ปลดล็อค</button>
+  <button class="nav-item" onclick="switchTab('facebook',this)"><span class="ico">📘</span>กู้เฟซ</button>
   <button class="nav-item" onclick="switchTab('guardrails',this)"><span class="ico">🧠</span>AI Guard</button>
   <button class="nav-item" onclick="switchTab('inspector',this)"><span class="ico">🔬</span>วิเคราะห์คีย์</button>
   <button class="nav-item" onclick="switchTab('quarantine',this)"><span class="ico">📦</span>กักกัน</button>
@@ -207,10 +241,11 @@ function changeTheme(t) { document.documentElement.setAttribute('data-theme', t)
 function switchTab(name, btn) {
   document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  ['scanner','device','guardrails','inspector','quarantine','rules'].forEach(t => {
+  ['scanner','device','facebook','guardrails','inspector','quarantine','rules'].forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
   });
   if (name === 'device') loadDevices();
+  if (name === 'facebook') loadFbCase();
   if (name === 'quarantine') loadQuarantine();
   if (name === 'rules' && !allRules.length) loadRules();
 }
@@ -355,6 +390,40 @@ async function loadRules() { const d = await (await fetch('/api/rules')).json();
 function renderRules() {
   const q = document.getElementById('ruleSearch').value.toLowerCase();
   document.getElementById('rulesList').innerHTML = allRules.filter(r => `${r.id} ${r.title} ${r.category}`.toLowerCase().includes(q)).slice(0, 60).map(r => `<div class="finding ${r.severity}"><span class="badge ${r.severity}">${r.severity}</span> <b>${r.id}: ${r.title}</b><div class="notice">${r.description}</div></div>`).join('');
+}
+
+async function loadFbCase() {
+  const c = document.getElementById('fbCaseSelect').value;
+  const d = await (await fetch('/api/fb/diagnose?case=' + encodeURIComponent(c))).json();
+  document.getElementById('fbGuideBox').innerHTML = `
+    <div class="finding">
+      <strong style="color:var(--accent);">${d.title}</strong>
+      <div class="row" style="margin-top:8px;">
+        <a href="${d.primary_url}" target="_blank" style="text-decoration:none;"><button type="button">🚀 เปิดลิงก์กู้คืนหลัก (Meta)</button></a>
+        <a href="${d.backup_url}" target="_blank" style="text-decoration:none;"><button type="button" class="secondary">🔗 ลิงก์สำรอง</button></a>
+      </div>
+      <div style="margin-top:8px;font-size:12px;"><b>ขั้นตอนดำเนินการ:</b><br>${(d.steps||[]).map((s,i)=>`${i+1}. ${s}`).join('<br>')}</div>
+      <div class="notice" style="margin-top:6px;color:var(--green);"><b>ข้อแนะนำสำคัญ:</b> ${(d.checklist||[]).join(' | ')}</div>
+    </div>
+  `;
+}
+
+async function runFbAdb(action) {
+  if (!activeDeviceSerial) { showToast('กรุณาเชื่อมต่อเครื่องเป้าหมายในแท็บ ล้าง/ปลดล็อค ก่อน'); return; }
+  const d = await (await fetch('/api/fb/adb-repair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serial:activeDeviceSerial,action})})).json();
+  const msg = d.error ? '❌ ' + d.error : d.message;
+  showToast(msg);
+  document.getElementById('fbToolOut').innerHTML = `<div class="finding">${msg}</div>`;
+}
+
+async function scanFbLeaks() {
+  const box = document.getElementById('fbToolOut');
+  box.innerHTML = '<div class="notice">⏳ กำลังสแกนหา Facebook Token / Session Cookie ใน /sdcard/Download...</div>';
+  const d = await (await fetch('/api/fb/scan-leaks?path=' + encodeURIComponent('/sdcard/Download'))).json();
+  if (!d.ok) { box.innerHTML = `<div class="finding CRITICAL">${d.error}</div>`; return; }
+  box.innerHTML = (d.hits||[]).length
+    ? d.hits.map(h => `<div class="finding CRITICAL">⚠️ พบ <b>${h.type}</b> ใน <code>${h.file}</code> (${h.preview})</div>`).join('')
+    : `<div class="finding"><span style="color:var(--green);font-weight:700;">✅ ปลอดภัย! สแกน ${d.scanned_files} ไฟล์ ไม่พบ Token หรือ Cookie เฟซบุ๊กรั่วไหล</span></div>`;
 }
 
 document.getElementById('jsStatus').textContent = '🟢 พร้อมใช้งาน';

@@ -34,12 +34,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from deemak_pro import enrich_report_v4, read_code_context, export_executive_certificate
 from deemak_ui import DASHBOARD_HTML_V4
+from deemak_fb import diagnose_facebook_issue, scan_fb_token_leaks, repair_facebook_app_adb
 from deemak_device import (
     pair_wireless_device, connect_wireless_device, disconnect_wireless_device,
     list_connected_devices, audit_remote_device, remediate_remote_device, inspect_device_system, reboot_device_mode, list_fastboot_devices, inspect_fastboot_device, execute_fastboot_action, execute_adb_unlock_tools
 )
 
-VERSION = "4.6.0"
+VERSION = "4.7.0"
 APP_NAME = "น้องDeemak"
 APP_EN_NAME = "NongDeemak"
 CONFIG_DIR = Path.home() / ".nong_deemak"
@@ -2591,6 +2592,12 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(raw)
         elif parsed.path == "/api/device/list":
             self._send_json(list_connected_devices())
+        elif parsed.path == "/api/fb/diagnose":
+            case_id = qs.get("case", ["hacked"])[0]
+            self._send_json(diagnose_facebook_issue(case_id))
+        elif parsed.path == "/api/fb/scan-leaks":
+            folder = qs.get("path", ["/sdcard/Download"])[0]
+            self._send_json(scan_fb_token_leaks(folder))
         elif parsed.path == "/api/device/fastboot":
             self._send_json(list_fastboot_devices())
         elif parsed.path == "/api/device/fastboot-info":
@@ -2672,6 +2679,8 @@ class NongDeemakHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(connect_wireless_device(body.get("ip_port", "")))
             elif parsed.path == "/api/device/disconnect":
                 self._send_json(disconnect_wireless_device(body.get("serial", "")))
+            elif parsed.path == "/api/fb/adb-repair":
+                self._send_json(repair_facebook_app_adb(body.get("serial", ""), body.get("action", "")))
             elif parsed.path == "/api/device/unlock-tool":
                 self._send_json(execute_adb_unlock_tools(body.get("serial", ""), body.get("action", ""), body.get("target", "")))
             elif parsed.path == "/api/device/fastboot-action":
