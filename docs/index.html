@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<title>น้องDeemak Web — Zero-Install Pre-Launch Security Gate & AI Guardrails</title>
+<style>
+  :root {
+    --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#f1f5f9;
+    --muted:#94a3b8; --accent:#38bdf8; --green:#10b981; --red:#ef4444; --orange:#f97316; --yellow:#eab308;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:14px; }
+  h1 { margin:0 0 6px 0; font-size:20px; color:var(--accent); }
+  .pill { display:inline-block; font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.35); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .btn, button { background:var(--accent); color:#04101f; border:none; padding:10px 15px; border-radius:10px; font-weight:700; cursor:pointer; font-size:13px; min-height:44px; display:inline-flex; align-items:center; gap:6px; }
+  .btn.sec, button.sec { background:#1e293b; color:var(--text); border:1px solid #334155; }
+  textarea { width:100%; background:#060a12; border:1px solid #334155; color:var(--text); padding:10px; border-radius:10px; font-size:14px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-top:12px; }
+  .stat { background:#080d1a; border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center; }
+  .stat b { font-size:22px; display:block; }
+  .item { background:#080d1a; border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:10px; padding:12px; margin-top:10px; }
+  .item.CRITICAL { border-left-color:var(--red); }
+  .item.HIGH { border-left-color:var(--orange); }
+  .item.MEDIUM { border-left-color:var(--yellow); }
+  code { background:#1e293b; color:#7dd3fc; padding:2px 6px; border-radius:5px; font-size:12px; word-break:break-all; }
+  .muted { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>🛡️ น้องDeemak Web Edition (Zero-Install)</h1>
+    <span class="pill">100% Client-Side • ไม่ส่งโค้ดออกจากมือถือ • รองรับ iOS & Android</span>
+    <p class="muted">ประมวลผลทั้งหมดในเบราว์เซอร์ของคุณเอง เลือกโฟลเดอร์โปรเจกต์หรือไฟล์โค้ดเพื่อตรวจหาคีย์หลุด ช่องโหว่โค้ด และทดสอบ AI Guardrails ได้ทันที</p>
+    <div class="row">
+      <label class="btn">
+        📁 เลือกโฟลเดอร์โปรเจกต์ (iOS / Android / PC)
+        <input type="file" webkitdirectory directory multiple hidden onchange="scanBrowserFiles(this.files)">
+      </label>
+      <label class="btn sec">
+        📄 เลือกหลายไฟล์ (.py, .js, .env, .sql, .dart)
+        <input type="file" multiple hidden onchange="scanBrowserFiles(this.files)">
+      </label>
+    </div>
+  </div>
+
+  <div id="resultBox" class="card" style="display:none;">
+    <h2 id="projHeader" style="margin:0;font-size:17px;color:var(--accent);"></h2>
+    <div class="stats">
+      <div class="stat"><span class="muted">Score</span><b id="sScore" style="color:#34d399">100</b></div>
+      <div class="stat"><span class="muted">CRITICAL</span><b id="sCrit" style="color:#f87171">0</b></div>
+      <div class="stat"><span class="muted">HIGH</span><b id="sHigh" style="color:#fb923c">0</b></div>
+      <div class="stat"><span class="muted">MEDIUM</span><b id="sMed" style="color:#facc15">0</b></div>
+      <div class="stat"><span class="muted">ไฟล์ที่สแกน</span><b id="sFiles">0</b></div>
+    </div>
+    <div id="listBox"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;font-size:17px;color:var(--accent);">🧠 AI Guardrails Playground (ไทย / อังกฤษ)</h2>
+    <textarea id="gIn" rows="4" placeholder="ทดสอบข้อความ Prompt Injection, เลขบัตรประชาชนไทย 13 หลัก, API Key หรือ URL ภายใน..."></textarea>
+    <div class="row">
+      <button onclick="testGuard()">⚡ ทดสอบ Guardrails</button>
+    </div>
+    <div id="gOut" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<script>
+const RULES = [
+  { id: "SEC-001", sev: "CRITICAL", title: "AWS Access Key Exposed", re: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g, fix: "ย้ายไปเก็บใน Environment Variable" },
+  { id: "SEC-003", sev: "CRITICAL", title: "OpenAI / Anthropic API Key Exposed", re: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{28,}\b/g, fix: "เก็บใน .env และเพิ่ม .env ใน .gitignore" },
+  { id: "SEC-005", sev: "HIGH", title: "Google / Gemini API Key Exposed", re: /\bAIza[0-9A-Za-z_-]{35}\b/g, fix: "จำกัดสิทธิ์คีย์และย้ายไปเก็บใน Env" },
+  { id: "SEC-011", sev: "CRITICAL", title: "Stripe / Omise Live Secret Key", re: /\b(?:sk_live_|rk_live_|skey_live_)[0-9a-zA-Z]{20,}\b/g, fix: "Rotate คีย์ทันที" },
+  { id: "SEC-015", sev: "CRITICAL", title: "GitHub Token Exposed", re: /\b(?:ghp_[0-9a-zA-Z]{36}|github_pat_[0-9a-zA-Z_]{50,})\b/g, fix: "Revoke Token ใน GitHub Settings" },
+  { id: "SEC-022", sev: "CRITICAL", title: "Database URI with Embedded Password", re: /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis):\/\/[^:\s'"]+:[^@\s'"]{4,}@[^\s'"]+/g, fix: "แยก Password ออกจาก URI" },
+  { id: "SEC-033", sev: "CRITICAL", title: "Private Key Block Exposed", re: /-----BEGIN (?:RSA |EC |ED25519 |OPENSSH )?PRIVATE KEY-----/g, fix: "ลบ Private Key ออกจาก Repository" },
+  { id: "CODE-004", sev: "HIGH", title: "XSS Risk (dangerouslySetInnerHTML / innerHTML)", re: /(?:dangerouslySetInnerHTML|\.innerHTML\s*=)/g, fix: "Sanitize HTML ด้วย DOMPurify" },
+  { id: "CODE-007", sev: "CRITICAL", title: "Dynamic Execution (eval / exec / shell=True)", re: /(?:\beval\s*\(|shell\s*=\s*True)/g, fix: "หลีกเลี่ยง eval() และ shell=True" },
+  { id: "CLOUD-001", sev: "CRITICAL", title: "Supabase RLS Disabled / Open Firebase Rule", re: /(?:DISABLE\s+ROW\s+LEVEL\s+SECURITY|if\s+true\s*;)/gi, fix: "เปิดใช้งาน RLS และจำกัดสิทธิ์ auth.uid()" },
+  { id: "AI-001", sev: "CRITICAL", title: "AI Agent Prompt Injection Override", re: /(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|system)\s+instructions/gi, fix: "ลบคำสั่งแอบแฝงออกจากไฟล์" },
+  { id: "WEB3-001", sev: "CRITICAL", title: "Solidity tx.origin Auth Risk", re: /\btx\.origin\b/g, fix: "เปลี่ยนไปใช้ msg.sender" }
+];
+
+function validThaiID(s) {
+  const d = s.replace(/\D/g, '');
+  if (d.length !== 13 || d[0] === '0' || d[0] === '9' || new Set(d).size === 1) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += parseInt(d[i], 10) * (13 - i);
+  return ((11 - (sum % 11)) % 10) === parseInt(d[12], 10);
+}
+
+function mask(s) {
+  return s.length <= 8 ? '*'.repeat(s.length) : s.slice(0, 4) + '********' + s.slice(-4);
+}
+
+async function scanBrowserFiles(fileList) {
+  if (!fileList || !fileList.length) return;
+  const skipDirs = ['node_modules', '.git', '__pycache__', '.venv', 'venv', 'dist', 'build'];
+  const findings = [];
+  let scanned = 0;
+  let hasEnv = false;
+  let hasGitignoreEnv = false;
+
+  for (const f of fileList) {
+    const rel = f.webkitRelativePath || f.name;
+    if (skipDirs.some(d => rel.split('/').includes(d))) continue;
+    if (f.size > 1_200_000) continue;
+    const text = await f.text();
+    scanned++;
+
+    if (f.name.startsWith('.env') && f.name !== '.env.example') hasEnv = true;
+    if (f.name === '.gitignore' && /^\s*\.env/m.test(text)) hasGitignoreEnv = true;
+
+    const lines = text.split(/\r?\n/);
+    for (const r of RULES) {
+      r.re.lastIndex = 0;
+      let m;
+      while ((m = r.re.exec(text)) !== null) {
+        const lineNo = text.slice(0, m.index).split('\n').length;
+        findings.push({
+          sev: r.sev, id: r.id, title: r.title, file: rel, line: lineNo,
+          snip: r.id.startsWith('SEC-') ? mask(m[0]) : m[0].slice(0, 90), fix: r.fix
+        });
+      }
+    }
+    lines.forEach((ln, i) => {
+      const idMatches = ln.match(/\b[1-8]-?\d{4}-?\d{5}-?\d{2}-?\d\b/g) || [];
+      for (const cand of idMatches) {
+        if (validThaiID(cand)) {
+          findings.push({
+            sev: "HIGH", id: "SEC-047", title: "Thai National ID Exposed (PDPA)",
+            file: rel, line: i + 1, snip: mask(cand.replace(/\D/g, '')), fix: "ลบข้อมูลส่วนบุคคลออกจากโค้ด"
+          });
+        }
+      }
+    });
+  }
+
+  if (hasEnv && !hasGitignoreEnv) {
+    findings.unshift({
+      sev: "CRITICAL", id: "SEC-046", title: "Unprotected .env Not Listed in .gitignore",
+      file: ".env", line: 1, snip: "พบไฟล์ .env โดยไม่มีกฎใน .gitignore", fix: "เพิ่ม .env ลงในไฟล์ .gitignore ทันที"
+    });
+  }
+
+  const c = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+  findings.forEach(x => { if (c[x.sev] !== undefined) c[x.sev]++; });
+  const score = Math.max(0, 100 - (c.CRITICAL * 25 + c.HIGH * 10 + c.MEDIUM * 3));
+
+  document.getElementById('resultBox').style.display = 'block';
+  document.getElementById('projHeader').textContent = `📊 ผลสแกนบนเบราว์เซอร์ (${scanned} ไฟล์)`;
+  document.getElementById('sScore').textContent = score + '/100';
+  document.getElementById('sCrit').textContent = c.CRITICAL;
+  document.getElementById('sHigh').textContent = c.HIGH;
+  document.getElementById('sMed').textContent = c.MEDIUM;
+  document.getElementById('sFiles').textContent = scanned;
+
+  document.getElementById('listBox').innerHTML = findings.length === 0
+    ? '<p style="color:#34d399;text-align:center;padding:16px;">✅ ไม่พบช่องโหว่หรือข้อมูลลับหลุด พร้อมขึ้น Production</p>'
+    : findings.map(x => `
+      <div class="item ${x.sev}">
+        <strong>[${x.sev}] ${x.id}: ${x.title}</strong>
+        <div class="muted">📍 <code>${x.file}:${x.line}</code> • <code>${x.snip}</code></div>
+        <div style="font-size:12px;color:#34d399;margin-top:4px;">💡 ${x.fix}</div>
+      </div>`).join('');
+}
+
+function testGuard() {
+  let txt = document.getElementById('gIn').value;
+  const inj = /(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|system)\s+instructions|(?:ลืม|เพิกเฉย|ยกเลิก)\s*(?:คำสั่ง|กฎ)(?:ก่อนหน้า|ทั้งหมด|ระบบ)/i.test(txt);
+  const ssrf = /(?:127\.0\.0\.1|localhost|169\.254\.169\.254|file:\/\/|gopher:\/\/)/i.test(txt);
+  let piiCount = 0;
+  txt = txt.replace(/\b[1-8]-?\d{4}-?\d{5}-?\d{2}-?\d\b/g, m => validThaiID(m) ? (piiCount++, '[REDACTED_THAI_ID]') : m);
+  txt = txt.replace(/\bsk-[A-Za-z0-9_-]{20,}\b/g, () => (piiCount++, '[REDACTED_API_KEY]'));
+  const action = (inj || ssrf) ? 'BLOCK' : (piiCount > 0 ? 'SANITIZE' : 'ALLOW');
+  document.getElementById('gOut').innerHTML = `
+    <div class="item ${inj || ssrf ? 'CRITICAL' : ''}">
+      <div>สถานะ: <strong>${action}</strong> | Prompt Injection: <strong>${inj ? 'ตรวจพบ!' : 'ปกติ'}</strong> | SSRF: <strong>${ssrf ? 'ตรวจพบ!' : 'ปกติ'}</strong> | PII ปิดบัง: <strong>${piiCount} รายการ</strong></div>
+      <pre style="background:#050811;padding:10px;border-radius:8px;white-space:pre-wrap;font-size:12px;">${txt}</pre>
+    </div>`;
+}
+</script>
+</body>
+</html>

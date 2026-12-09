@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*service_account*.json
+*firebase-adminsdk*.json
+*.sqlite
+*.db
+__pycache__/
+.nong_deemak_quarantine/

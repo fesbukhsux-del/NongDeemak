@@ -1,0 +1,39 @@
+name: น้องDeemak Security Gate
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 25
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run น้องDeemak Deep SARIF Scan
+        run: |
+          python3 nong_deemak.py . --format sarif --output nong-deemak.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: nong-deemak.sarif
+
+      - name: Enforce Pre-Launch Security Gate
+        run: |
+          python3 nong_deemak.py . --fail-on HIGH
