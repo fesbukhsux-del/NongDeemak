@@ -1,14 +1,22 @@
+# Secrets & Keys (NEVER commit)
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 *.p12
-*.jks
 *.keystore
+*.jks
 *service_account*.json
 *firebase-adminsdk*.json
+
+# Build & Runtime Artifacts
+*.apk
+*.aab
+*.dex
+__pycache__/
+*.pyc
+build/
+.nong_deemak_quarantine/
 *.sqlite
 *.db
-__pycache__/
-.nong_deemak_quarantine/

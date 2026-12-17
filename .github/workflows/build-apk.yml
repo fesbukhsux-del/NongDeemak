@@ -1,0 +1,62 @@
+name: Test and Build NongDeemak APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Check and Unit Tests
+        run: |
+          python3 -m py_compile bridge/__init__.py bridge/core.py bridge/adb_tools.py bridge/server.py tests/test_core.py
+          python3 -m unittest discover -s tests -v
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Locate Android SDK Tools
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          PL=""
+          if [ -f "$SDK/platforms/android-34/android.jar" ]; then
+            PL="$SDK/platforms/android-34"
+          else
+            PL=$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$BT" ] || [ -z "$PL" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+            BT="$SDK/build-tools/34.0.0"
+            PL="$SDK/platforms/android-34"
+          fi
+          echo "BUILD_TOOLS=$BT" >> "$GITHUB_ENV"
+          echo "PLATFORM_JAR=$PL/android.jar" >> "$GITHUB_ENV"
+          echo "Using BUILD_TOOLS=$BT"
+          echo "Using PLATFORM_JAR=$PL/android.jar"
+      - name: Compile and Sign APK
+        run: |
+          set -e
+          mkdir -p build/gen build/classes build/dex
+          "$BUILD_TOOLS/aapt2" compile --dir android/res -o build/res.zip
+          "$BUILD_TOOLS/aapt2" link -I "$PLATFORM_JAR" --manifest android/AndroidManifest.xml             -A app -o build/unaligned.apk build/res.zip --java build/gen --auto-add-overlay
+          javac -source 1.8 -target 1.8 -Xlint:-options -classpath "$PLATFORM_JAR"             -d build/classes build/gen/com/nongdeemak/app/R.java             android/src/com/nongdeemak/app/MainActivity.java
+          find build/classes -name '*.class' -print0 | xargs -0 "$BUILD_TOOLS/d8"             --min-api 24 --lib "$PLATFORM_JAR" --output build/dex
+          (cd build/dex && zip -u ../unaligned.apk classes.dex)
+          "$BUILD_TOOLS/zipalign" -p -f 4 build/unaligned.apk build/aligned.apk
+          keytool -genkeypair -noprompt -keystore build/debug.keystore             -storepass android -alias androiddebugkey -keypass android             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NongDeemak,O=Dev,C=TH"
+          "$BUILD_TOOLS/apksigner" sign --ks build/debug.keystore             --ks-pass pass:android --key-pass pass:android             --out build/NongDeemak.apk build/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify build/NongDeemak.apk
+          ls -lh build/NongDeemak.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NongDeemak-APK
+          path: build/NongDeemak.apk
+          retention-days: 30

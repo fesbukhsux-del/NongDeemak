@@ -1,22 +1,49 @@
-# 🛡️ น้องDeemak (NongDeemak) v3.0.0 — Pre-Launch Security Gate & AI Guardrails
+# NongDeemak v5.0 — Mobile Security & Device Toolkit
 
-**น้องDeemak** คือเครื่องมือตรวจสอบความปลอดภัยของโค้ด ความลับรั่วไหล (Secrets/PDPA) และระบบกรอง AI Guardrails แบบ **Open-Source (MIT License)** พัฒนาด้วย **Python 3.10+ ล้วน (Zero-Dependency)** ทำงานในเครื่อง 100% แบบ **Read-Only** และใช้งานได้บน **มือถือทุกรุ่น (Android / iOS)** รวมถึง Windows, macOS และ Linux
+แอปความปลอดภัยโค้ด, ตรวจจับคีย์หลุด/PDPA, AI Guardrails, เครื่องมือ Wireless ADB ล้างโฆษณาเด้ง/แอปแฝง และศูนย์กู้คืน Facebook แบบเป็นระเบียบ 100% พัฒนาและอัปโหลดขึ้น GitHub ได้จาก Termux พร้อมสร้างไฟล์ `NongDeemak.apk` อัตโนมัติผ่าน GitHub Actions
 
-## ✨ ความสามารถหลัก (5-Layer Deep Analysis)
-- **Secrets, PDPA & PCI-DSS:** ตรวจจับ API Key (AWS, OpenAI, Anthropic, Gemini, Stripe, Omise, GitHub, Supabase, Firebase, กระเป๋าคริปโต/บอทเทรด), ไฟล์ `.env` ที่ไม่มีใน `.gitignore`, เลขบัตรประชาชนไทย 13 หลัก (Checksum) และเลขบัตรเครดิต (Luhn)
-- **Deep Python AST & Code Vulns:** วิเคราะห์โครงสร้าง AST ตรวจจับตัวแปรอันตรายที่ไหลเข้า SQL Injection, Command Injection, SSRF, Path Traversal, XSS, JWT ไม่ปลอดภัย และ `assert` เช็กสิทธิ์
-- **Mobile, Cloud/IaC & Web3:** ตรวจ `AndroidManifest.xml`, `Info.plist`, Flutter/React Native, Supabase RLS, Firebase Rules, Dockerfile, Kubernetes, Terraform และ Solidity Smart Contracts
-- **AI Agent & Supply Chain:** ตรวจไฟล์คำสั่ง AI (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`) ที่ถูกวางยา, อักขระ Unicode ล่องหน, MCP Server, GitHub Actions และประวัติ `git log` ย้อนหลัง
-- **Dependency CVE & CycloneDX SBOM:** เช็กช่องโหว่จาก `requirements.txt`, `package-lock.json`, `pubspec.lock`, `uv.lock`, `Cargo.lock`, `go.sum` พร้อมส่งออก SBOM v1.5 และ SARIF v2.1.0
-- **Universal Mobile Ready:** มีตัวเลือกโฟลเดอร์แบบจิ้มเลือกในตัว (Visual Browser), รองรับอัปโหลด `.zip` / โฟลเดอร์จากแอป Files บน iOS/Android และมีหน้าเว็บ `docs/index.html` สำหรับ GitHub Pages
+## โครงสร้างโปรเจกต์
+```text
+NongDeemak/
+├── app/index.html                         # หน้าแอปหลัก (Obsidian Gold UI, ทำงานออฟไลน์ได้ 100%)
+├── android/                               # Native Android WebView Wrapper สำหรับ Build เป็น APK
+│   ├── AndroidManifest.xml
+│   ├── res/
+│   │   ├── drawable/ic_launcher.xml
+│   │   ├── values/strings.xml
+│   │   └── xml/network_security_config.xml
+│   └── src/com/nongdeemak/app/MainActivity.java
+├── bridge/                                # Termux Local Bridge Server (127.0.0.1:8765 + PIN 6 หลัก)
+│   ├── __init__.py
+│   ├── core.py                            # Rule Scanner, PDPA, Entropy, JWT & AI Guardrails
+│   ├── adb_tools.py                       # Wireless ADB Adware/Overlay Killer & Fastboot OTG
+│   └── server.py                          # Multi-Threaded HTTP Bridge Server
+├── tests/test_core.py                     # ชุดทดสอบอัตโนมัติ (unittest)
+├── .github/workflows/build-apk.yml        # ทดสอบโค้ด + Build & Sign APK อัตโนมัติ
+├── deploy_termux.sh                       # สคริปต์จัดระเบียบไฟล์ ทดสอบ และ Push ขึ้น GitHub
+├── .gitignore
+└── .env.example
+```
 
-## 🚀 วิธีติดตั้งและใช้งาน
+## วิธีติดตั้งและอัปขึ้น GitHub จาก Termux (ครั้งเดียวจบ)
+```bash
+bash deploy_termux.sh
+```
 
-| รูปแบบการใช้งาน | คำสั่ง / วิธีเปิด |
-| :--- | :--- |
-| **เปิด Web Dashboard บนมือถือ / PC** | `python3 nong_deemak.py --ui` (หรือเพิ่ม `--no-browser` แล้วเข้า `http://127.0.0.1:8765`) |
-| **สแกนผ่าน CLI และบล็อกระดับ HIGH+** | `python3 nong_deemak.py . --fail-on HIGH` |
-| **สแกนแบบ Offline 100%** | `python3 nong_deemak.py . --offline` |
-| **บันทึก Baseline และเช็กเฉพาะแผลใหม่** | `python3 nong_deemak.py . --save-baseline` และ `python3 nong_deemak.py . --fail-on HIGH --fail-on-new` |
-| **ส่งออกรายงาน SARIF / SBOM / HTML** | `python3 nong_deemak.py . --format sarif -o report.sarif` |
-| **ติดตั้ง Git Pre-Commit Hook** | `bash install_hook.sh` |
+## วิธีเปิดใช้งาน Termux Bridge (โหมดเสริมสำหรับสแกนโฟลเดอร์ & Wireless ADB)
+```bash
+cd ~/NongDeemak/NongDeemak
+pkg install python git android-tools -y
+python3 -m bridge.server
+```
+จากนั้นนำ **PIN 6 หลัก** ที่ขึ้นบนหน้าจอ Termux ไปกรอกในแท็บ **มือถือ** ของแอป `NongDeemak.apk` หรือเปิด `http://127.0.0.1:8765` ใน Chrome (กรอก PIN ให้อัตโนมัติ)
+
+## วิธีดาวน์โหลดไฟล์ APK หลัง Push
+1. เปิดแท็บ **Actions** บน GitHub Repository ของคุณ
+2. รอให้งาน **Test and Build NongDeemak APK** ขึ้นเครื่องหมายสีเขียว
+3. เลื่อนลงไปที่ **Artifacts** แล้วดาวน์โหลด `NongDeemak-APK` -> แตกไฟล์จะได้ `NongDeemak.apk`
+
+## ข้อจำกัดทางเทคนิคตามจริง
+- **ทำงานได้จริง 100%:** สแกนคีย์หลุด/PDPA/ช่องโหว่โค้ด, AI Guardrails, Entropy/JWT ออฟไลน์, ลบแอปโฆษณาเด้งและปิดสิทธิ์แสดงทับหน้าจอ (`SYSTEM_ALERT_WINDOW`) ผ่าน Wireless ADB, เปิด AdGuard Private DNS (`dns.adguard-dns.com`), เช็กสถานะ Bootloader/Knox/บัญชี และรีบูตเข้าโหมดช่าง (`recovery`, `bootloader`, `download`)
+- **หมายเหตุ Fastboot OTG:** การสั่ง `fastboot` จากมือถือ Android ที่ไม่ได้รูทอาจต้องใช้สิทธิ์ USB ผ่านคอมพิวเตอร์หรือ `termux-usb` ตามข้อจำกัดของ Android
+- **ไม่สามารถข้ามได้ด้วยสคริปต์:** การปลดล็อคเครื่องติดสัญญาผ่อนรายเดือน (Knox Guard/MDM), ข้ามรหัสหน้าจอ FBE, ข้าม FRP หรือเจาะ 2FA ของ Meta เพราะล็อคเหล่านั้นอยู่ที่ชิปฮาร์ดแวร์และเซิร์ฟเวอร์ผู้ให้บริการ
